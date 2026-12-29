@@ -170,17 +170,15 @@ $user = require_admin();
                         </div>
                     </div>
                     <form id="addStudentForm" class="add-student">
-                        <input id="newStudentId" placeholder="Student ID" aria-label="Student ID" maxlength="20" required>
                         <input id="newComputerNumber" placeholder="Computer No. (10 digits)" aria-label="Computer number" maxlength="10" inputmode="numeric" pattern="\d{10}" required>
                         <input id="newName" placeholder="Full name" aria-label="Full name" maxlength="100" required>
                         <button class="btn btn-primary"><i class='bx bx-plus'></i> Add</button>
                     </form>
-                    <p class="text-muted import-hint">CSV columns: student ID, computer number, name.</p>
+                    <p class="text-muted import-hint">CSV columns: computer number and name (or surname and first name).</p>
                     <div class="table-container">
                         <table class="students-table">
                             <thead>
                                 <tr>
-                                    <th>Student ID</th>
                                     <th>Computer No.</th>
                                     <th>Name</th>
                                     <th>Status</th>
@@ -251,7 +249,11 @@ $user = require_admin();
 
             <!-- Reports View -->
             <div class="view" id="reports-view">
-                <div class="glass-card full-height">
+                <div class="report-tabs">
+                    <button id="dailyTab" class="btn btn-primary" aria-pressed="true">Daily</button>
+                    <button id="semesterTab" class="btn btn-outline" aria-pressed="false">Semester, by student</button>
+                </div>
+                <div class="glass-card full-height" id="dailyReport">
                     <div class="card-header">
                         <h2>Attendance Report</h2>
                         <div class="report-actions">
@@ -278,13 +280,59 @@ $user = require_admin();
                         <table class="students-table">
                             <thead>
                                 <tr>
-                                    <th>Student ID</th>
-                                    <th>Name</th>
                                     <th>Computer No.</th>
+                                    <th>Name</th>
                                 </tr>
                             </thead>
                             <tbody id="missingStudentsTableBody"></tbody>
                         </table>
+                    </div>
+                </div>
+
+                <div class="glass-card full-height hidden" id="semesterReport">
+                    <div class="card-header">
+                        <h2>Semester Report</h2>
+                        <div class="report-actions">
+                            <label for="semesterStart">Starts on</label>
+                            <input type="date" id="semesterStart">
+                            <a class="btn btn-outline" href="api/export.php?semester=1"><i class='bx bx-download'></i> Export CSV</a>
+                        </div>
+                    </div>
+                    <p id="semesterPeriod"></p>
+                    <p class="text-muted import-hint">A class day is any day on which at least one student checked in.</p>
+
+                    <div id="semesterList">
+                        <div class="search-box semester-search">
+                            <i class='bx bx-search'></i>
+                            <input type="text" id="semesterSearch" placeholder="Search students..." aria-label="Search students">
+                        </div>
+                        <div class="table-container">
+                            <table class="students-table">
+                                <thead>
+                                    <tr>
+                                        <th>Computer No.</th>
+                                        <th>Name</th>
+                                        <th>Attended</th>
+                                        <th>Missed</th>
+                                        <th>Rate</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="semesterTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="studentReport" class="hidden">
+                        <button id="studentReportBack" class="btn btn-outline">Back to all students</button>
+                        <h3 id="studentReportName"></h3>
+                        <p id="studentReportSummary"></p>
+                        <div class="table-container">
+                            <table class="students-table">
+                                <thead><tr><th>Class day</th><th>Status</th></tr></thead>
+                                <tbody id="studentReportBody"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>

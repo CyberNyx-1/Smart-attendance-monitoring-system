@@ -3,7 +3,7 @@
 // so source code, settings and the database cannot be downloaded.
 $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
 
-if ($path === '/' || $path === '/QR') {
+if (in_array($path, ['/', '/QR', '/QR/'], true)) {
     header('Location: /QR/index.php');
     return true;
 }

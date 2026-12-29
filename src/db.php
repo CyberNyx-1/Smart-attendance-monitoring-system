@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const SCHEMA_VERSION = '1';
+const SCHEMA_VERSION = '2';
 
 function db(): PDO
 {
@@ -40,7 +40,7 @@ function schema_version(PDO $pdo): ?string
     }
 }
 
-/** Creates what is missing. Tables from the original MySQL version are kept, with their data. */
+/** Creates what is missing and updates older databases. Students and attendance are kept. */
 function create_schema(PDO $pdo): void
 {
     $sqlite = is_sqlite($pdo);
@@ -56,7 +56,6 @@ function create_schema(PDO $pdo): void
     )$end");
     $pdo->exec("CREATE TABLE IF NOT EXISTS students (
         id $id,
-        student_id VARCHAR(20) NOT NULL UNIQUE,
         computer_number VARCHAR(20) NOT NULL UNIQUE,
         name VARCHAR(100) NOT NULL
     )$end");
@@ -73,6 +72,8 @@ function create_schema(PDO $pdo): void
         expires_at BIGINT NOT NULL
     )$end");
 
+    drop_old_student_id($pdo);
+
     // One check-in per student per day, enforced by the database so two quick taps cannot both count.
     if ($sqlite) {
         $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS one_per_day ON attendance (student_id, date_marked)');
@@ -82,6 +83,43 @@ function create_schema(PDO $pdo): void
 
     save_setting($pdo, 'app_key', bin2hex(random_bytes(32)));
     save_setting($pdo, 'schema_version', SCHEMA_VERSION);
+    $pdo->prepare("UPDATE settings SET value = ? WHERE name = 'schema_version'")->execute([SCHEMA_VERSION]);
+}
+
+/**
+ * Version 1 stored a separate student ID; the computer number identifies students now.
+ * attendance.student_id is something else: it points to students.id, which does not change here.
+ */
+function drop_old_student_id(PDO $pdo): void
+{
+    if (!is_sqlite($pdo)) {
+        if ($pdo->query("SHOW COLUMNS FROM students LIKE 'student_id'")->fetch()) {
+            $pdo->exec('ALTER TABLE students DROP COLUMN student_id');
+        }
+        return;
+    }
+    // SQLite cannot drop a UNIQUE column, so the table is copied. Foreign keys are off meanwhile,
+    // or dropping the old table would delete all attendance.
+    $pdo->exec('PRAGMA foreign_keys = OFF');
+    $pdo->exec('BEGIN IMMEDIATE');
+    try {
+        if (in_array('student_id', $pdo->query('PRAGMA table_info(students)')->fetchAll(PDO::FETCH_COLUMN, 1), true)) {
+            $pdo->exec('CREATE TABLE students_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                computer_number VARCHAR(20) NOT NULL UNIQUE,
+                name VARCHAR(100) NOT NULL
+            )');
+            $pdo->exec('INSERT INTO students_new (id, computer_number, name) SELECT id, computer_number, name FROM students');
+            $pdo->exec('DROP TABLE students');
+            $pdo->exec('ALTER TABLE students_new RENAME TO students');
+        }
+        $pdo->exec('COMMIT');
+    } catch (Throwable $e) {
+        $pdo->exec('ROLLBACK');
+        throw $e;
+    } finally {
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    }
 }
 
 /** Stores a setting unless it already exists. */
@@ -94,6 +132,13 @@ function save_setting(PDO $pdo, string $name, string $value): void
             throw $e;
         }
     }
+}
+
+/** Stores a setting, replacing the old value. */
+function set_setting(string $name, string $value): void
+{
+    query('UPDATE settings SET value = ? WHERE name = ?', [$value, $name]);
+    save_setting(db(), $name, $value);
 }
 
 function is_duplicate(PDOException $e): bool

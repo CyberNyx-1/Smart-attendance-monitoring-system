@@ -10,9 +10,11 @@ Android app can scan with their normal camera and check in on a web page.
    Windows may warn that the publisher is unknown, because the file is not code-signed.
 2. When Windows Firewall asks, allow access on the network you use in class. Phones cannot connect otherwise.
 3. Create your lecturer account in the browser window that opens. There is no default password.
-4. Add your students on the **Students** page, by hand or from a CSV file with the columns
-   `student ID, computer number, name`.
+4. Add your students on the **Students** page, by hand or from a CSV file. Its first row names the
+   columns, for example `Computer Number, Surname, First Name`. Other columns are ignored.
 5. Show the dashboard on the projector. Phones must be on the same Wi-Fi, or on the PC's Mobile Hotspot.
+
+**Reports > Semester, by student** shows how often each student attended over 5 months. Set the first day under **Starts on**.
 
 If phones cannot open the code, choose another address under **Phones connect to**.
 Your data is in `%LOCALAPPDATA%\SmartAttendance\data`. Back up that folder.

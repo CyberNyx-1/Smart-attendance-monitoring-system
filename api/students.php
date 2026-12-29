@@ -8,7 +8,6 @@ $data = json_body(1_000_000);
 switch ($data['action'] ?? '') {
     case 'add':
         [$student, $problem] = clean_student(
-            text_field($data, 'student_id'),
             text_field($data, 'computer_number'),
             text_field($data, 'name')
         );
@@ -16,9 +15,9 @@ switch ($data['action'] ?? '') {
             fail(400, $problem);
         }
         if (!add_student($student)) {
-            fail(409, 'That student ID or computer number is already in the list.');
+            fail(409, 'That computer number is already in the list.');
         }
-        json_out(['success' => true, 'message' => $student[2] . ' was added.']);
+        json_out(['success' => true, 'message' => $student[1] . ' was added.']);
 
     case 'delete':
         $id = filter_var($data['id'] ?? null, FILTER_VALIDATE_INT);
@@ -28,12 +27,13 @@ switch ($data['action'] ?? '') {
         json_out(['success' => true, 'message' => 'Student deleted.']);
 
     case 'import':
-        // CSV columns: student ID, computer number, name. A header row is skipped.
+        // The column headings say what is what; see csv_columns() for files without headings.
         $lines = preg_split('/\r\n|\r|\n/', preg_replace('/^\xEF\xBB\xBF/', '', text_field($data, 'csv')));
         if (count($lines) > 5001) {
             fail(413, 'Import at most 5000 students at a time.');
         }
         $separator = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
+        $columns = null;
         $added = $duplicates = 0;
         $problems = [];
         db()->beginTransaction();
@@ -43,9 +43,10 @@ switch ($data['action'] ?? '') {
             }
             $cells = str_getcsv($line, $separator, '"', '');
             if ($i === 0 && !preg_match('/\d{10}/', $line)) {
+                $columns = csv_columns($cells);
                 continue;
             }
-            [$student, $problem] = clean_student((string) ($cells[0] ?? ''), (string) ($cells[1] ?? ''), (string) ($cells[2] ?? ''));
+            [$student, $problem] = clean_student(...csv_student($cells, $columns));
             if ($problem) {
                 $problems[] = 'Line ' . ($i + 1) . ': ' . $problem;
             } elseif (add_student($student)) {

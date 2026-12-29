@@ -1,9 +1,10 @@
 <?php
-// Attendance on ?date= as a CSV file for Excel.
+// Attendance as a CSV file for Excel: one day (?date=) or the whole semester (?semester=1).
 require __DIR__ . '/../src/bootstrap.php';
 require_admin();
 
-$date = requested_date();
+$semester = isset($_GET['semester']) ? semester_report() : null;
+$date = $semester ? "semester-{$semester['start']}" : requested_date();
 header('Content-Type: text/csv; charset=utf-8');
 header("Content-Disposition: attachment; filename=\"attendance-$date.csv\"");
 
@@ -12,10 +13,26 @@ $safe = fn (string $cell): string => preg_match('/^[=+\-@\t\r]/', $cell) ? "'$ce
 
 $out = fopen('php://output', 'w');
 fwrite($out, "\xEF\xBB\xBF");
-fputcsv($out, ['Student ID', 'Computer No.', 'Name', 'Status', 'Time'], ',', '"', '');
+if ($semester) {
+    $days = $semester['days'];
+    fputcsv($out, ['Computer No.', 'Name', 'Attended', 'Missed', 'Class days', 'Rate', ...$days], ',', '"', '');
+    foreach ($semester['students'] as $s) {
+        $attended = count($s['attended']);
+        fputcsv($out, [
+            $safe($s['computer_number']),
+            $safe($s['name']),
+            $attended,
+            count($days) - $attended,
+            count($days),
+            $days ? number_format($attended / count($days) * 100, 1, '.', '') . '%' : '',
+            ...array_map(fn (string $day): string => in_array($day, $s['attended'], true) ? 'Present' : 'Absent', $days),
+        ], ',', '"', '');
+    }
+    exit;
+}
+fputcsv($out, ['Computer No.', 'Name', 'Status', 'Time'], ',', '"', '');
 foreach (students_on($date) as $s) {
     fputcsv($out, [
-        $safe($s['student_id']),
         $safe($s['computer_number']),
         $safe($s['name']),
         $s['present'] ? 'Present' : 'Absent',

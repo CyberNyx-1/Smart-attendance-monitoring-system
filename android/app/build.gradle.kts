@@ -9,9 +9,10 @@ android {
     defaultConfig {
         applicationId = "com.smartattendance.app"
         minSdk = 26
-        targetSdk = 37
-        versionCode = 2
-        versionName = "2.0"
+        // From 37 on, Android blocks the classroom PC's address unless each student grants a local network permission.
+        targetSdk = 36
+        versionCode = 3
+        versionName = "2.1"
     }
 
     compileOptions {

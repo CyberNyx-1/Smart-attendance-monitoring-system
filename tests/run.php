@@ -145,6 +145,11 @@ try {
     $admin = new Client($local);
     $phone = new Client($local);
 
+    foreach (['/', '/QR', '/QR/'] as $address) {
+        $phone->get($address);
+        check("$address opens the app", $phone->header('Location') === '/QR/index.php', $phone->headers);
+    }
+
     // --- Setup and sign-in
     $admin->get('/QR/index.php');
     check('no account yet: index sends to setup', $admin->header('Location') === 'setup.php', $admin->headers);
@@ -254,31 +259,46 @@ try {
     $students = fn (array $data): array => $admin->json('/QR/api/students.php', $data);
     $r = $admin->json('/QR/api/mark_attendance.php', ['computer_number' => '2023000004']);
     check('manual check-in', $r['success'] ?? false, $r);
-    $r = $students(['action' => 'add', 'student_id' => 'x-1', 'computer_number' => '2024000001', 'name' => "  Chanda   O'Brien-Múlenga "]);
+    $r = $students(['action' => 'add', 'computer_number' => '2024000001', 'name' => "  Chanda   O'Brien-Múlenga "]);
     check('add student', $r['success'] ?? false, $r);
-    $r = $students(['action' => 'add', 'student_id' => 'X-1', 'computer_number' => '2024000002', 'name' => 'Someone Else']);
-    check('duplicate student ID refused', $admin->status === 409, $r);
-    $r = $students(['action' => 'add', 'student_id' => 'X-2', 'computer_number' => '2024000002', 'name' => '<img src=x onerror=alert(1)>']);
+    $r = $students(['action' => 'add', 'computer_number' => '2024000001', 'name' => 'Someone Else']);
+    check('duplicate computer number refused', $admin->status === 409, $r);
+    $r = $students(['action' => 'add', 'computer_number' => '2024000002', 'name' => '<img src=x onerror=alert(1)>']);
     check('HTML in a name refused', $admin->status === 400, $r);
     $r = $students(['action' => 'import', 'csv' => "\u{FEFF}Student ID,Computer No,Name\r\nI-1,2025000001,\"Banda, Mary\"\r\nI-2,12,Bad Number\r\nI-1,2025000001,Again\r\n\r\nI-3,2025000003,=HYPERLINK\r\n"]);
     check('import', str_starts_with($r['message'] ?? '', '1 added, 1 already') && count($r['problems']) === 2, $r);
     $r = $students(['action' => 'import', 'csv' => "J-1;2026000001;Phiri John\nJ-2;2026000002;Zulu Ann"]);
     check('import with semicolons, no header', str_starts_with($r['message'] ?? '', '2 added'), $r);
+    $r = $students(['action' => 'import', 'csv' => "Computer Number,Surname,First Name\r\n2027000001,Banda,Grace\r\n2027000002,Zulu,Ann\r\n"]);
+    check('import without student IDs', str_starts_with($r['message'] ?? '', '2 added') && !$r['problems'], $r);
+    $r = $students(['action' => 'import', 'csv' => "2027000003,Phiri,John\n2027000004,Tembo Ruth"]);
+    check('import number first, no header', str_starts_with($r['message'] ?? '', '2 added') && !$r['problems'], $r);
 
     $state = json_decode($admin->get('/QR/api/get_state.php'), true);
-    $names = array_column($state['students'], 'name', 'student_id');
-    check('name cleaned and kept', ($names['X-1'] ?? '') === "Chanda O'Brien-Múlenga", $names['X-1'] ?? 'missing');
+    $names = array_column($state['students'], 'name', 'computer_number');
+    check('name cleaned and kept', ($names['2024000001'] ?? '') === "Chanda O'Brien-Múlenga", $names['2024000001'] ?? 'missing');
+    check('surname and first name joined', ($names['2027000001'] ?? '') === 'Banda Grace' && ($names['2027000003'] ?? '') === 'Phiri John', $names);
     $present = array_values(array_filter($state['students'], fn ($s) => $s['present']));
+    check('other CSV columns ignored', ($names['2025000001'] ?? '') === 'Banda, Mary' && ($names['2026000001'] ?? '') === 'Phiri John', $names);
     check('three present', count($present) === 3, $present);
     check('time is right', abs(($present[0]['timestamp'] ?? 0) / 1000 - time()) < 120, $present);
     $csv = $admin->get('/QR/api/export.php?date=' . $state['date']);
     check('export', substr_count($csv, ',Present,') === 3 && str_contains($admin->header('Content-Disposition'), $state['date']), $csv);
+    $r = json_decode($admin->get('/QR/api/semester.php'), true);
+    $attended = array_filter($r['students'] ?? [], fn ($s) => $s['attended'] === [$state['date']]);
+    check('semester report', ($r['days'] ?? null) === [$state['date']] && count($attended) === 3 && count($r['students']) === count($state['students']), $r);
+    $csv = $admin->get('/QR/api/export.php?semester=1');
+    check('semester export', substr_count($csv, ',1,0,1,100.0%,Present') === 3 && str_contains($admin->header('Content-Disposition'), 'semester'), $csv);
+    $r = $admin->json('/QR/api/semester.php', ['start' => '2020-01-15']);
+    check('semester start changed', ($r['start'] ?? '') === '2020-01-15' && $r['end'] === '2020-06-14' && $r['days'] === [], $r);
+    $admin->json('/QR/api/semester.php', ['start' => '2020-02-31']);
+    check('impossible semester start refused', $admin->status === 400, $admin->headers);
     $admin->get('/QR/api/export.php?date=2026-02-31');
     check('impossible date refused', $admin->status === 400, $admin->headers);
     $past = json_decode($admin->get('/QR/api/get_state.php?date=2020-01-01'), true);
     check('other day is empty', !array_filter($past['students'], fn ($s) => $s['present']));
 
-    $r = $students(['action' => 'delete', 'id' => array_column($state['students'], 'id', 'student_id')['STU0001']]);
+    $r = $students(['action' => 'delete', 'id' => array_column($state['students'], 'id', 'computer_number')['2023000001']]);
     check('delete student', $r['success'] ?? false, $r);
     $r = $admin->json('/QR/api/reset_attendance.php', []);
     check('reset removes the 2 left (delete removed 1)', str_contains($r['message'] ?? '', '(2 removed)'), $r);
@@ -325,6 +345,50 @@ try {
         $checkIn(['computer_number' => '2023000009', 'token' => 'guess']);
     }
     check('check-in flooding is stopped', $phone->status === 429, $phone->headers);
+
+    // --- Semester report
+    $admin->get('/QR/api/semester.php');
+    check('semester report needs sign-in', $admin->status === 401, $admin->headers);
+    mkdir("$temp/term");
+    file_put_contents("$temp/term.php", '<?php require $argv[1];
+        add_student(["2023000001", "Banda Grace"]); add_student(["2023000002", "Zulu Ann"]);
+        foreach ([[1, "2025-08-31"], [1, "2025-09-30"], [2, "2025-09-30"], [1, "2025-11-03"], [1, "2026-02-27"], [2, "2026-02-28"]] as $v) {
+            query("INSERT INTO attendance (student_id, scan_timestamp, date_marked) VALUES (?, 1, ?)", $v);
+        }
+        $first = semester(); set_setting("semester_start", "2025-09-30"); $r = semester_report(); set_setting("semester_start", "2025-09-01");
+        echo json_encode([$first, $r["start"], $r["end"], $r["days"], array_column($r["students"], "attended", "name"), semester()]);');
+    $env = ['ATTENDANCE_DATA_DIR' => "$temp/term", 'ATTENDANCE_DB_DSN' => ''] + getenv();
+    $process = proc_open([...$php, "$temp/term.php", "$temp/www/QR/src/bootstrap.php"], [['pipe', 'r'], ['pipe', 'w'], $log], $io, null, $env);
+    $output = stream_get_contents($io[1]);
+    proc_close($process);
+    check('semester counts only its 5 months', json_decode($output, true) === [
+        ['start' => '2025-08-31', 'end' => '2026-01-30'], '2025-09-30', '2026-02-27', ['2025-09-30', '2025-11-03', '2026-02-27'],
+        ['Banda Grace' => ['2025-09-30', '2025-11-03', '2026-02-27'], 'Zulu Ann' => ['2025-09-30']],
+        ['start' => '2025-09-01', 'end' => '2026-01-31']], $output);
+
+    // --- A database from version 1, which had a student ID column
+    mkdir("$temp/old");
+    $old = new PDO("sqlite:$temp/old/attendance.sqlite");
+    $old->exec("CREATE TABLE settings (name VARCHAR(40) PRIMARY KEY, value VARCHAR(200) NOT NULL);
+        INSERT INTO settings VALUES ('app_key', 'keep-me'), ('schema_version', '1');
+        CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id VARCHAR(20) NOT NULL UNIQUE,
+            computer_number VARCHAR(20) NOT NULL UNIQUE, name VARCHAR(100) NOT NULL);
+        INSERT INTO students VALUES (3, 'A', '2023000001', 'Banda Grace'), (7, 'B', '2023000002', 'Zulu Ann');
+        CREATE TABLE attendance (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, scan_timestamp BIGINT NOT NULL,
+            date_marked DATE NOT NULL, FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE);
+        INSERT INTO attendance VALUES (1, 7, 1000, '2026-01-02')");
+    $old = null;
+    file_put_contents("$temp/upgrade.php", '<?php require $argv[1]; echo json_encode([
+        query("SELECT * FROM students ORDER BY id")->fetchAll(), add_student(["2023000003", "New One"]), add_student(["2023000003", "Again"]),
+        array_column(students_on("2026-01-02"), "present", "name"), query("SELECT value FROM settings ORDER BY name")->fetchAll(PDO::FETCH_COLUMN),
+        query("DELETE FROM students WHERE id = 7")->rowCount(), (int) query("SELECT COUNT(*) FROM attendance")->fetchColumn()]);');
+    $env = ['ATTENDANCE_DATA_DIR' => "$temp/old", 'ATTENDANCE_DB_DSN' => ''] + getenv();
+    $process = proc_open([...$php, "$temp/upgrade.php", "$temp/www/QR/src/bootstrap.php"], [['pipe', 'r'], ['pipe', 'w'], $log], $io, null, $env);
+    $output = stream_get_contents($io[1]);
+    proc_close($process);
+    check('old database upgraded, nothing lost', json_decode($output, true) === [
+        [['id' => 3, 'computer_number' => '2023000001', 'name' => 'Banda Grace'], ['id' => 7, 'computer_number' => '2023000002', 'name' => 'Zulu Ann']],
+        true, false, ['Banda Grace' => false, 'New One' => false, 'Zulu Ann' => true], ['keep-me', '2'], 1, 0], $output);
 
     $errors = is_file("$temp/data/php-error.log") ? file("$temp/data/php-error.log") : [];
     check('no PHP errors or warnings', !preg_grep('/Failed sign-in|^\s*$/', $errors, PREG_GREP_INVERT), $errors);
