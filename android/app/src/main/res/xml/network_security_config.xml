@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- The classroom PC has no HTTPS certificate and its IP address changes, so plain HTTP must be
+         allowed here. ServerAddress.kt then limits it to addresses on the local network. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

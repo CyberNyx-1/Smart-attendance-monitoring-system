@@ -1,0 +1,18 @@
+# Apache / XAMPP. Only the pages, api/ and assets/ are public.
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(src|storage|bin|tests|launcher|android|dist)(/|$) - [F,NC]
+    RewriteRule (^|/)\. - [F]
+</IfModule>
+
+<FilesMatch "(?i)(^\.|^config\.|\.(md|sqlite.*|log|ini|ps1|cs|sql|bak|txt|zip|exe|apk)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always unset X-Powered-By
+</IfModule>

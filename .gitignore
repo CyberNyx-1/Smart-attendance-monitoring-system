@@ -1,0 +1,12 @@
+# Secrets and data never go into git
+config.local.php
+.env*
+storage/*
+!storage/.htaccess
+*.sqlite*
+*.log
+*.jks
+*.keystore
+
+# Build output
+dist/

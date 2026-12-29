@@ -1,3 +1,7 @@
+<?php
+require __DIR__ . '/src/bootstrap.php';
+$user = require_admin();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,16 +10,10 @@
     <title>SmartAttendanceApp</title>
     <meta name="description" content="Dynamic QR Code Student Tracking System">
     
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    
-    <!-- BoxIcons -->
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css?v=3">
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+    <link rel="icon" href="assets/favicon.ico">
+    <link rel="stylesheet" href="assets/boxicons.css">
+    <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
     <div class="app-container">
@@ -27,23 +25,23 @@
             </div>
             
             <ul class="nav-links">
-                <li class="active" data-view="dashboard">
+                <li class="active" data-view="dashboard" tabindex="0" role="button">
                     <i class='bx bx-grid-alt'></i>
                     <span>Dashboard</span>
                 </li>
-                <li data-view="students">
+                <li data-view="students" tabindex="0" role="button">
                     <i class='bx bx-user'></i>
                     <span>Students</span>
                 </li>
-                <li data-view="simulator">
+                <li data-view="simulator" tabindex="0" role="button">
                     <i class='bx bx-mobile-alt'></i>
                     <span>Scan Simulator</span>
                 </li>
-                <li data-view="manual">
-                    <i class='bx bx-keyboard'></i>
+                <li data-view="manual" tabindex="0" role="button">
+                    <i class='bx bxs-keyboard'></i>
                     <span>Manual Check-in</span>
                 </li>
-                <li data-view="reports">
+                <li data-view="reports" tabindex="0" role="button">
                     <i class='bx bx-bar-chart-alt-2'></i>
                     <span>Reports</span>
                 </li>
@@ -55,9 +53,13 @@
                         <i class='bx bx-user-circle'></i>
                     </div>
                     <div class="user-details">
-                        <h4>Oliver Kambikambi</h4>
-                        <p>I.T Student</p>
+                        <h4><?= e($user['username']) ?></h4>
+                        <p>Lecturer</p>
                     </div>
+                </div>
+                <div class="user-links">
+                    <a href="account.php">Password</a>
+                    <form method="post" action="logout.php"><?= csrf_input() ?><button>Sign out</button></form>
                 </div>
             </div>
         </nav>
@@ -77,6 +79,8 @@
                 </div>
             </header>
 
+            <div id="notice" class="notice hidden" role="status"></div>
+
             <!-- Dashboard View -->
             <div class="view active-view" id="dashboard-view">
                 <div class="dashboard-grid">
@@ -90,16 +94,19 @@
                         <div class="qr-container">
                             <div class="qr-wrapper">
                                 <div id="qrcodeCanvas"></div>
-                                <div class="qr-overlay"></div>
                             </div>
                             
                             <div class="timer-container">
-                                <p>Refreshing in: <strong id="refreshTimer">15</strong>s</p>
+                                <p>Refreshing in: <strong id="refreshTimer">-</strong>s</p>
                                 <div class="progress-bar">
                                     <div class="progress-fill" id="progressFill"></div>
                                 </div>
                             </div>
-                            <p class="token-text">Current Token: <span id="currentTokenText" class="code-font">Loading...</span></p>
+                            <div class="input-group address-picker">
+                                <label for="addressSelect">Phones connect to</label>
+                                <select id="addressSelect"></select>
+                                <small>If phones cannot open the code, pick the address of the Wi-Fi or hotspot they use.</small>
+                            </div>
                         </div>
                     </div>
 
@@ -155,11 +162,20 @@
                 <div class="glass-card full-height">
                     <div class="card-header">
                         <h2 id="studentDirectoryTitle">Student Directory</h2>
+                        <button id="importBtn" class="btn btn-outline"><i class='bx bx-upload'></i> Import CSV</button>
+                        <input type="file" id="importFile" accept=".csv,text/csv" class="hidden">
                         <div class="search-box">
                             <i class='bx bx-search'></i>
                             <input type="text" id="studentSearch" placeholder="Search students...">
                         </div>
                     </div>
+                    <form id="addStudentForm" class="add-student">
+                        <input id="newStudentId" placeholder="Student ID" aria-label="Student ID" maxlength="20" required>
+                        <input id="newComputerNumber" placeholder="Computer No. (10 digits)" aria-label="Computer number" maxlength="10" inputmode="numeric" pattern="\d{10}" required>
+                        <input id="newName" placeholder="Full name" aria-label="Full name" maxlength="100" required>
+                        <button class="btn btn-primary"><i class='bx bx-plus'></i> Add</button>
+                    </form>
+                    <p class="text-muted import-hint">CSV columns: student ID, computer number, name.</p>
                     <div class="table-container">
                         <table class="students-table">
                             <thead>
@@ -169,6 +185,7 @@
                                     <th>Name</th>
                                     <th>Status</th>
                                     <th>Time</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody id="studentsTableBody">
@@ -188,7 +205,7 @@
                         </div>
                         <div class="phone-screen">
                             <h3>QR Scanner</h3>
-                            <p>Simulate scanning the current QR code.</p>
+                            <p>Try the student check-in with the current QR code.</p>
                             
                             <div class="simulator-form">
                                 <div class="input-group">
@@ -200,18 +217,14 @@
                                 <div class="input-group">
                                     <label for="simTokenInput">QR Token</label>
                                     <input type="text" id="simTokenInput" readonly>
-                                    <small>Auto-filled with live token</small>
+                                    <small>Filled in with the live token</small>
                                 </div>
                                 <button id="simulateScanBtn" class="btn btn-primary btn-block">
                                     <i class='bx bx-scan'></i> Scan QR Code
                                 </button>
                             </div>
                             
-                            <div id="scanResult" class="scan-result hidden">
-                                <i class='bx bx-check-circle'></i>
-                                <h4>Success!</h4>
-                                <p>Attendance marked successfully.</p>
-                            </div>
+                            <div id="scanResult" class="scan-result hidden" role="status"></div>
                         </div>
                         <div class="phone-footer"></div>
                     </div>
@@ -220,23 +233,19 @@
 
             <!-- Manual Check-in View -->
             <div class="view" id="manual-view">
-                <div class="glass-card centered-card" style="max-width: 520px; margin: 40px auto;">
-                    <div class="card-header" style="display: block; text-align: center;">
-                        <h2><i class='bx bx-keyboard' style="vertical-align: middle;"></i> Manual Check-in</h2>
-                        <p class="text-muted" style="margin-top: 8px;">Enter your 10-digit computer number if QR scan has failed.</p>
-                    </div>
-                    <div class="manual-form" style="padding: 30px 20px;">
+                <div class="glass-card centered-card">
+                    <h2><i class='bx bxs-keyboard'></i> Manual Check-in</h2>
+                    <p class="text-muted">Enter the 10-digit computer number if the QR scan has failed.</p>
+                    <form id="manualForm">
                         <div class="input-group">
                             <label for="computerNumberInput">Computer Number (10 digits)</label>
-                            <input type="text" id="computerNumberInput" placeholder="e.g. 2023555227" maxlength="10" inputmode="numeric" pattern="\d{10}" autocomplete="off" style="font-size: 1.4rem; text-align: center; letter-spacing: 3px; padding: 14px;">
+                            <input type="text" id="computerNumberInput" class="number-input" placeholder="e.g. 2023555227" maxlength="10" inputmode="numeric" autocomplete="off">
                         </div>
-                        <button id="manualCheckinBtn" class="btn btn-primary btn-block" style="margin-top: 24px; padding: 14px; font-size: 1.1rem;">
+                        <button id="manualCheckinBtn" class="btn btn-primary btn-block">
                             <i class='bx bx-check'></i> Mark Present
                         </button>
-                    </div>
-                    <div id="manualResult" class="scan-result hidden" style="margin-top: 20px;">
-                        <!-- dynamic message -->
-                    </div>
+                    </form>
+                    <div id="manualResult" class="scan-result hidden" role="status"></div>
                 </div>
             </div>
 
@@ -244,51 +253,38 @@
             <div class="view" id="reports-view">
                 <div class="glass-card full-height">
                     <div class="card-header">
-                        <h2>Overall Attendance Statistics</h2>
+                        <h2>Attendance Report</h2>
+                        <div class="report-actions">
+                            <input type="date" id="reportDate" aria-label="Report date">
+                            <a id="exportLink" class="btn btn-outline" href="api/export.php"><i class='bx bx-download'></i> Export CSV</a>
+                        </div>
                     </div>
-                    <div class="reports-content" style="padding: 20px;">
-                        <div class="stats-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 30px;">
-                            <div class="glass-card stat-card" style="background: rgba(0, 100, 0, 0.06);">
-                                <div class="stat-icon" style="color: #006400;"><i class='bx bx-user-check'></i></div>
-                                <div class="stat-info">
-                                    <h3>Total Present Today</h3>
-                                    <p id="reportPresent">0</p>
-                                </div>
-                            </div>
-                            <div class="glass-card stat-card" style="background: rgba(192, 57, 43, 0.06);">
-                                <div class="stat-icon" style="color: #c0392b;"><i class='bx bx-user-x'></i></div>
-                                <div class="stat-info">
-                                    <h3>Total Absent Today</h3>
-                                    <p id="reportAbsent">0</p>
-                                </div>
-                            </div>
+                    <div class="stats-grid report-stats">
+                        <div class="glass-card stat-card success">
+                            <div class="stat-icon"><i class='bx bx-user-check'></i></div>
+                            <div class="stat-info"><h3>Present</h3><p id="reportPresent">0</p></div>
                         </div>
-                        
-                        <div class="progress-bar-container">
-                            <h3>Today's Attendance Completion</h3>
-                            <div class="progress-bar" style="height: 24px; border-radius: 12px; background: #d4edda; margin-top: 10px; overflow: hidden;">
-                                <div id="reportProgressBar" style="height: 100%; background: linear-gradient(90deg, var(--primary-color), var(--secondary-color)); width: 0%; transition: width 1s ease; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 0.8rem;">0%</div>
-                            </div>
+                        <div class="glass-card stat-card danger">
+                            <div class="stat-icon"><i class='bx bx-user-x'></i></div>
+                            <div class="stat-info"><h3>Absent</h3><p id="reportAbsent">0</p></div>
                         </div>
-                        
-                        <div style="margin-top: 40px;">
-                            <h3>Missing Students List</h3>
-                            <p class="text-muted" style="margin-bottom: 15px;">Students who have not checked in yet today.</p>
-                            <div class="table-container" style="max-height: 400px; overflow-y: auto;">
-                                <table class="students-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Student ID</th>
-                                            <th>Name</th>
-                                            <th>Computer No.</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="missingStudentsTableBody">
-                                        <!-- Populated dynamically -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                    </div>
+
+                    <h3>Attendance rate: <span id="reportRate">0%</span></h3>
+                    <div class="progress-bar report-bar"><div id="reportProgressBar" class="progress-fill"></div></div>
+
+                    <h3>Absent students</h3>
+                    <div class="table-container">
+                        <table class="students-table">
+                            <thead>
+                                <tr>
+                                    <th>Student ID</th>
+                                    <th>Name</th>
+                                    <th>Computer No.</th>
+                                </tr>
+                            </thead>
+                            <tbody id="missingStudentsTableBody"></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -296,9 +292,7 @@
         </main>
     </div>
 
-    <!-- QR Code Library (qrcodejs) -->
-    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-    <!-- Custom JS -->
-    <script src="app.js?v=4"></script>
+    <script src="assets/qrcode.js"></script>
+    <script src="assets/app.js"></script>
 </body>
 </html>

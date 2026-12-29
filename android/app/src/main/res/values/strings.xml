@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SmartAttendance</string>
+    <string name="computer_number_label">Computer No: %1$s</string>
+    <string name="server_label">Server: %1$s</string>
+    <string name="scan_prompt">Point your camera at the QR code on the projector</string>
+    <string name="scan_cancelled">Scan cancelled. Tap the button to try again.</string>
+    <string name="invalid_code_title">Invalid QR Code</string>
+    <string name="invalid_code_message">This is not a SmartAttendance code. Please scan the QR code on the projector.</string>
+    <string name="network_error_title">Network Error</string>
+    <string name="network_error_message">Could not connect to the server. Make sure you are on the classroom Wi-Fi and the server is running.</string>
+    <string name="server_error_title">Server Error</string>
+    <string name="server_error_message">Unexpected response from the server. Please try again.</string>
+    <string name="checkin_failed_title">Check-in Failed</string>
+</resources>
