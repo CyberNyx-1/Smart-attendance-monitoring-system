@@ -11,8 +11,8 @@ android {
         minSdk = 26
         // From 37 on, Android blocks the classroom PC's address unless each student grants a local network permission.
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "2.2"
     }
 
     compileOptions {

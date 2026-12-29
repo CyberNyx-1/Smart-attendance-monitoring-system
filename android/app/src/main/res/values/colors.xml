@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="primary">#006400</color>
+    <!-- The outer ring of the logo, so the badge fills the launcher icon. -->
+    <color name="icon_background">#116335</color>
     <color name="primary_dark">#004d00</color>
     <color name="primary_light">#008000</color>
 
